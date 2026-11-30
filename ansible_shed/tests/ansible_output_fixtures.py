@@ -27,6 +27,8 @@ _PROFILE_ZERO_STATS = {
 EXPECTED_FAIL_STATS = {
     "ansible_last_run_returncode": 1,
     "ansible_stats_last_updated": 69,
+    "ansible_recap_hosts_parsed": 2,
+    "ansible_recap_lines_unparsed": 0,
     "host_unittest1.cooperlees.com_ok": 0,
     "host_unittest1.cooperlees.com_changed": 0,
     "host_unittest1.cooperlees.com_unreachable": 0,
@@ -60,6 +62,8 @@ EXPECTED_SUCCESS_STATS = {
     "host_unittest2.cooperlees.com_ignored": 0,
     "ansible_last_run_returncode": 0,
     "ansible_stats_last_updated": 69,
+    "ansible_recap_hosts_parsed": 2,
+    "ansible_recap_lines_unparsed": 0,
     **_PROFILE_ZERO_STATS,
 }
 
@@ -186,4 +190,12 @@ ok: [host1.example.com]
 
 TASK [role_b : do other thing] *************************************************
 ok: [host1.example.com]
+"""
+
+
+# ansible-core >= 2.22 masks vaulted values everywhere; a vaulted username of
+# "cooper" / "ai" turned real recap rows into these (2026-11 home1 shed).
+REDACTED_RECAP = """PLAY RECAP *********************************************************************
+home1.$REDACTED$.com       : ok=358  changed=2    unreachable=0    f$REDACTED$led=0    skipped=108  rescued=0    ignored=0
+au.cooperlees.com          : ok=158  changed=0    unreachable=0    failed=0    skipped=125  rescued=0    ignored=0
 """

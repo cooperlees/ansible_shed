@@ -16,6 +16,7 @@ from ansible_shed.tests.ansible_output_fixtures import (
     EXPECTED_SUCCESS_STATS,
     MALFORMED_RECAP,
     NO_ROLE_PREFIX_RECAP,
+    REDACTED_RECAP,
     ROLE_AGGREGATION_OUTPUT,
     TASK_HEADERS_NO_RECAP,
     WARNINGS_FIXTURE,
@@ -38,6 +39,17 @@ class AnsibleOutputTests(unittest.TestCase):
         # Run fail stats to ensure clearing works
         self.shed.parse_ansible_stats(ANSIBLE_FAIL_OUTPUT, 1)
         self.assertEqual(self.shed.prom_stats, EXPECTED_FAIL_STATS)
+
+    @patch("ansible_shed.shed.time")
+    def test_unparsed_recap_lines_are_counted_and_warned(self, mock_time: Mock) -> None:
+        mock_time.return_value = 69
+        with self.assertLogs("ansible_shed.shed", level="WARNING") as logs:
+            self.shed.parse_ansible_stats(REDACTED_RECAP, 0)
+        self.assertEqual(self.shed.prom_stats["ansible_recap_hosts_parsed"], 1)
+        self.assertEqual(self.shed.prom_stats["ansible_recap_lines_unparsed"], 1)
+        self.assertEqual(self.shed.prom_stats["host_au.cooperlees.com_ok"], 158)
+        self.assertIn("$REDACTED$", logs.output[0])
+        self.assertIn("ansible-core >= 2.22", logs.output[0])
 
 
 class AnsibleProfileTests(unittest.TestCase):
