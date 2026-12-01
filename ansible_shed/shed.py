@@ -119,6 +119,8 @@ class Shed:
     # only the "0.cooperlees.com" suffix of node-0.cooperlees.com. No "_",
     # since the host_<hostname>_<stat> keys are split on it.
     ansible_stats_line_re = re.compile(r"^([A-Za-z0-9.-]+)\s+: (ok=.*)")
+    # Anything shaped like a recap row ("<host> : ok=..." / "... f$REDACTED$led=0")
+    recap_row_like_re = re.compile(r"^\S+\s+: \S*ok=\d+\s.*unreachable=")
     # ansible.posix.profile_tasks TASKS RECAP body row, e.g.:
     #   "ansible_shed : Install latest ansible_shed --------- 29.80s"
     profile_task_row_re = re.compile(
@@ -623,18 +625,39 @@ class Shed:
                 del self.prom_stats[key]
 
         # Parse Ansible output to get stats
+        hosts: set[str] = set()
+        unparsed: list[str] = []
         for output_line in ansible_output.splitlines():
             if not (lm := self.ansible_stats_line_re.search(output_line)):
+                # Looks like a PLAY RECAP row but didn't parse: count it so
+                # losing every per-host metric is loud, not silent.
+                if self.recap_row_like_re.search(output_line):
+                    unparsed.append(output_line.strip())
                 continue
 
             hostname = lm.group(1)
             results = lm.group(2)
+            hosts.add(hostname)
             # Summed, not assigned: with ansible_stages one host appears in
             # the PLAY RECAP of every job it ran in.
             for stat in results.split():
                 k, v = stat.split("=", maxsplit=1)
                 self.prom_stats[f"host_{hostname}_{k}"] += int(v)
 
+        self.prom_stats["ansible_recap_hosts_parsed"] = len(hosts)
+        self.prom_stats["ansible_recap_lines_unparsed"] = len(unparsed)
+        if unparsed:
+            hint = (
+                " - ansible-core >= 2.22 masks vaulted values as $REDACTED$ in all"
+                " output; a short non-secret vaulted value (e.g. a username) can"
+                " mangle hostnames. Move such values out of the vault."
+                if any("$REDACTED$" in line for line in unparsed)
+                else ""
+            )
+            LOG.warning(
+                f"{len(unparsed)} PLAY RECAP line(s) did not parse, so their per-host"
+                f" metrics are missing (e.g. {unparsed[0]!r}){hint}"
+            )
         self.prom_stats["ansible_last_run_returncode"] = returncode
         self.prom_stats["ansible_stats_last_updated"] = int(time())
         self.parse_ansible_profile(ansible_output)
@@ -810,6 +833,17 @@ class Shed:
             "version_check_state_checked_at": Gauge(
                 "version_check_state_checked_at",
                 "Timestamp (seconds since epoch) of last version check",
+                registry=self.prom_registry,
+            ),
+            "ansible_recap_hosts_parsed": Gauge(
+                "ansible_recap_hosts_parsed",
+                "Hosts whose PLAY RECAP row parsed in the last run",
+                registry=self.prom_registry,
+            ),
+            "ansible_recap_lines_unparsed": Gauge(
+                "ansible_recap_lines_unparsed",
+                "PLAY RECAP-shaped lines that failed to parse in the last run "
+                "(their per-host metrics are missing; >0 needs a look)",
                 registry=self.prom_registry,
             ),
             "ansible_task_count_total": Gauge(

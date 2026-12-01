@@ -76,6 +76,14 @@ ansible_stats_last_updated 1615305655
 ansible_unreachable{hostname="home2.cooperlees.com"} 0
 ```
 
+`ansible_recap_hosts_parsed` / `ansible_recap_lines_unparsed` report how many
+PLAY RECAP rows parsed, and how many recap-shaped lines didn't. Alert on
+`ansible_recap_lines_unparsed > 0`: any line counted there has silently lost its
+per-host metrics above. A warning is logged too. A known cause is
+ansible-core >= 2.22 masking every vault-encrypted value as `$REDACTED$` in all
+output, so a short, non-secret vaulted value (a username like `ai`) mangles
+hostnames. Keep non-secrets out of the vault.
+
 - Avaliable http://IP:PORT/metrics
   - All [aioprometheus](https://github.com/claws/aioprometheus) powered
 - Additional REST APIs (token-authenticated using `X-API-Token` header):
