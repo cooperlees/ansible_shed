@@ -563,6 +563,9 @@ class Shed:
         if vault_pass_file.exists():
             cmd.extend(["--vault-password-file", str(vault_pass_file)])
         # Handle optional parameters
+        forks = self.config[SHED_CONFIG_SECTION].get("ansible_forks")
+        if forks:
+            cmd.extend(["--forks", forks])
         if (
             "ansible_show_diff" in self.config[SHED_CONFIG_SECTION]
             and self.config[SHED_CONFIG_SECTION]["ansible_show_diff"]

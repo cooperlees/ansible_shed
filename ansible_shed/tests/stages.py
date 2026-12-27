@@ -98,6 +98,33 @@ class StagedRunTests(unittest.TestCase):
             self.assertEqual(cmd[cmd.index("--skip-tags") + 1], "zfs")
             self.assertNotIn("--limit", shed._build_ansible_cmd("post.yaml", None))
 
+    def test_forks_default_and_empty_preserve_ansible_default(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            for config in ("", "ansible_forks=\n"):
+                with self.subTest(config=config):
+                    shed = _shed_with(config, tmp)
+                    self.assertNotIn(
+                        "--forks", shed._build_ansible_cmd("site.yaml", None)
+                    )
+
+    def test_forks_apply_to_single_and_staged_runs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            for config, count in (
+                ("", 1),
+                ("ansible_stages=a.yaml@x, b.yaml@y; c.yaml\n", 3),
+            ):
+                with self.subTest(config=config):
+                    shed = _shed_with("ansible_forks=12\n" + config, tmp)
+                    with patch.object(
+                        shed, "_run_ansible_cmd", return_value=(0, "out")
+                    ) as run_cmd:
+                        self.assertEqual(shed._run_ansible()[0], 0)
+                    self.assertEqual(run_cmd.call_count, count)
+                    for call in run_cmd.call_args_list:
+                        cmd = call.args[0]
+                        self.assertEqual(cmd.count("--forks"), 1)
+                        self.assertEqual(cmd[cmd.index("--forks") + 1], "12")
+
     def test_single_run_without_stages(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             shed = _shed_with("ansible_limit=home1\n", tmp)
