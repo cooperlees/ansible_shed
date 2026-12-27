@@ -899,12 +899,15 @@ class Shed:
             registry=self.prom_registry,
         )
         prev_job_labels: list[dict[str, str]] = []
+        # (metric name, hostname) of every per-host series currently exported
+        prev_host_series: set[tuple[str, str]] = set()
 
         while True:
             await self.prom_stats_update.wait()
             LOG.debug("Updating prometheus stats due to event being set")
 
             metric_count = 0
+            current_host_series: set[tuple[str, str]] = set()
             for k, v in self.prom_stats.items():
                 metric_count += 1
                 if not k.startswith("host_"):
@@ -913,6 +916,12 @@ class Shed:
 
                 _, hostname, metric_name = k.split("_", maxsplit=2)
                 prom_gauges[metric_name].set({"hostname": hostname}, v)
+                current_host_series.add((metric_name, hostname))
+
+            # Remove gauge entries for hosts that were not in the last run
+            for metric_name, hostname in prev_host_series - current_host_series:
+                prom_gauges[metric_name].values.pop({"hostname": hostname}, None)
+            prev_host_series = current_host_series
 
             current_pkg_labels: list[dict[str, str]] = []
             for pkg in self.version_check_packages:
