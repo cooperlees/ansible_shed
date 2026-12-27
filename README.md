@@ -76,6 +76,11 @@ ansible_stats_last_updated 1615305655
 ansible_unreachable{hostname="home2.cooperlees.com"} 0
 ```
 
+Before the first playbook run finishes, `ansible_last_run_returncode` is -1
+and both `ansible_last_run_time` and `ansible_stats_last_updated` are 0.
+Check for `ansible_stats_last_updated == 0` to distinguish startup from a
+completed run, including when a start splay is configured.
+
 `ansible_recap_hosts_parsed` / `ansible_recap_lines_unparsed` report how many
 PLAY RECAP rows parsed, and how many recap-shaped lines didn't. Alert on
 `ansible_recap_lines_unparsed > 0`: any line counted there has silently lost its
