@@ -91,6 +91,13 @@ hostnames. Keep non-secrets out of the vault.
   - `POST /force-run`
   - `GET /healthz` validates `ansible-playbook --help` and `git --help`
 
+## Host concurrency (`ansible_forks`)
+
+Set `ansible_forks=12` in the `[ansible_shed]` section to pass
+`--forks 12` to every `ansible-playbook` invocation. Leave it unset to use
+Ansible's own configuration/default. This is the limit per playbook process,
+not a global limit on all jobs in a parallel stage.
+
 ## Parallel staged runs (`ansible_stages`)
 
 By default each run is one `ansible-playbook <ansible_playbook_init>`. Under
@@ -113,8 +120,8 @@ ansible_stages=
 - Plays with `run_once` / `delegate_to: localhost` (git pushes, writing state
   files in the repo) belong in a single-job stage.
 - A job's `@limit` replaces `ansible_limit`; jobs without one use
-  `ansible_limit`. `ansible_tags`, `ansible_skip_tags`, `ansible_show_diff`
-  and the vault file apply to every job.
+  `ansible_limit`. `ansible_tags`, `ansible_skip_tags`, `ansible_show_diff`,
+  `ansible_forks` and the vault file apply to every job.
 - Later stages still run when a job fails, the same as one big run where a
   failed host does not stop the others. `ansible_last_run_returncode` is the
   first non-zero job return code and `ansible_last_run_time` is the whole run's
