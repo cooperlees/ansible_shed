@@ -9,6 +9,8 @@ from pathlib import Path
 from typing import cast
 from unittest.mock import AsyncMock, Mock, patch
 
+from aioprometheus.collectors import Registry
+
 from ansible_shed.shed import Shed
 
 
@@ -135,3 +137,35 @@ api_token=test-token
 
         self.assertTrue(asyncio.run(run_test()))
         self.assertFalse(shed.force_run_requested.is_set())
+
+    def test_metrics_before_and_after_first_run(self) -> None:
+        shed = Shed(self.config_file)
+        shed.prom_registry = Registry()
+        request = Mock()
+        request.headers.getall.return_value = []
+
+        async def run_test() -> None:
+            updater = asyncio.create_task(shed._update_prom_stats())
+            try:
+                await asyncio.sleep(0)
+                initial = (await shed._handle_metrics(request)).text
+                assert initial is not None
+                self.assertIn("ansible_last_run_returncode -1\n", initial)
+                self.assertIn("ansible_last_run_time 0\n", initial)
+                self.assertIn("ansible_stats_last_updated 0\n", initial)
+
+                shed.prom_stats["ansible_last_run_time"] = 12
+                with patch("ansible_shed.shed.time", return_value=12345):
+                    shed.parse_ansible_stats("", 0)
+                await asyncio.sleep(0)
+                updated = (await shed._handle_metrics(request)).text
+                assert updated is not None
+                self.assertIn("ansible_last_run_returncode 0\n", updated)
+                self.assertIn("ansible_last_run_time 12\n", updated)
+                self.assertIn("ansible_stats_last_updated 12345\n", updated)
+            finally:
+                updater.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await updater
+
+        asyncio.run(run_test())

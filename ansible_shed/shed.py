@@ -871,6 +871,11 @@ class Shed:
             ),
         }
 
+        # A scrape during start splay or the first run must not imply success.
+        prom_gauges["ansible_last_run_returncode"].set({}, -1)
+        prom_gauges["ansible_last_run_time"].set({}, 0)
+        prom_gauges["ansible_stats_last_updated"].set({}, 0)
+
         version_check_state_package_gauge = Gauge(
             "version_check_state_package",
             "Package that needs an upgrade (value=1)",
