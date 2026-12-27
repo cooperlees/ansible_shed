@@ -8,6 +8,7 @@ from ansible_shed.main import main
 from ansible_shed.tests.ansible_output import (  # noqa: F401
     AnsibleOutputTests,
     AnsibleProfileTests,
+    HostGaugeTests,
     RunAnsibleStderrTests,
 )
 from ansible_shed.tests.api import APITests  # noqa: F401

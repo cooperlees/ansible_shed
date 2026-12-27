@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 
+import asyncio
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
+
+from aioprometheus.collectors import Registry
+from aioprometheus.renderer import render
 
 from ansible_shed.shed import Shed
 from ansible_shed.tests.ansible_output_fixtures import (
@@ -50,6 +54,46 @@ class AnsibleOutputTests(unittest.TestCase):
         self.assertEqual(self.shed.prom_stats["host_au.cooperlees.com_ok"], 158)
         self.assertIn("$REDACTED$", logs.output[0])
         self.assertIn("ansible-core >= 2.22", logs.output[0])
+
+
+class HostGaugeTests(unittest.IsolatedAsyncioTestCase):
+    @patch("pathlib.Path.mkdir")
+    def setUp(self, mock_mkdir: Mock) -> None:
+        self.shed = Shed(SHED_CONFIG_PATH)
+        self.shed.prom_registry = Registry()
+        return super().setUp()
+
+    async def _export(self, ansible_output: str, returncode: int) -> str:
+        """Parse a run, wait for the exporter to handle it, return /metrics text."""
+        self.shed.parse_ansible_stats(ansible_output, returncode)
+        async with asyncio.timeout(5):
+            while self.shed.prom_stats_update.is_set():
+                await asyncio.sleep(0)
+        content, _ = render(self.shed.prom_registry, [])
+        return content.decode()
+
+    async def test_removed_host_is_no_longer_exported(self) -> None:
+        recap = "{}.cooperlees.com : ok={} changed=0 unreachable={} failed=0\n"
+        home = recap.format("home", 7, 0)
+        van = recap.format("van", 0, 1)
+        exporter = asyncio.create_task(self.shed._update_prom_stats())
+        try:
+            metrics = await self._export(home + van, 4)
+            self.assertIn(
+                'ansible_unreachable{hostname="van.cooperlees.com"} 1', metrics
+            )
+
+            metrics = await self._export(home, 0)
+            self.assertNotIn("van.cooperlees.com", metrics)
+            self.assertIn('ansible_ok{hostname="home.cooperlees.com"} 7', metrics)
+
+            # A host that comes back is exported again
+            metrics = await self._export(home + van, 4)
+            self.assertIn(
+                'ansible_unreachable{hostname="van.cooperlees.com"} 1', metrics
+            )
+        finally:
+            exporter.cancel()
 
 
 class AnsibleProfileTests(unittest.TestCase):
