@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 
 from aioprometheus.collectors import Gauge, Registry
 
-from ansible_shed.shed import AnsibleJob, parse_ansible_stages, Shed
+from ansible_shed.shed import _load_shed_config, AnsibleJob, parse_ansible_stages, Shed
 
 BASE_CONFIG = """[ansible_shed]
 interval=60
@@ -194,3 +194,42 @@ class StagedRunTests(unittest.TestCase):
             self.assertEqual(runtime.get(new), 20)
             self.assertEqual(rcode.get(new), 1)
             self.assertNotIn(old, list(runtime.values.keys()))
+
+
+class AnsibleForksTests(unittest.TestCase):
+    def test_forks_unset_leaves_ansible_default(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            shed = _shed_with("", tmp)
+            self.assertIsNone(shed.ansible_forks)
+            self.assertNotIn("--forks", shed._build_ansible_cmd("site.yaml", None))
+
+    def test_forks_added_to_single_and_staged_commands(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            shed = _shed_with("ansible_forks=20\n", tmp)
+            self.assertEqual(shed.ansible_forks, 20)
+            for playbook, limit in (("site.yaml", None), ("main.yaml", "k8s")):
+                with self.subTest(playbook=playbook):
+                    cmd = shed._build_ansible_cmd(playbook, limit)
+                    forks_at = cmd.index("--forks")
+                    self.assertEqual(cmd[forks_at + 1], "20")
+                    self.assertEqual(cmd.count("--forks"), 1)
+
+    def test_forks_reloaded_from_config(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            config_path = Path(tmp) / "shed.ini"
+            config_path.write_text(BASE_CONFIG.format(repo=tmp) + "ansible_forks=8\n")
+            shed = Shed(config_path)
+            self.assertEqual(shed.ansible_forks, 8)
+            config_path.write_text(BASE_CONFIG.format(repo=tmp))
+            shed.config = _load_shed_config(config_path)
+            shed.reload_config_vars()
+            self.assertIsNone(shed.ansible_forks)
+
+    def test_invalid_forks_ignored_with_warning(self) -> None:
+        for bad in ("0", "-3", "lots"):
+            with self.subTest(bad=bad), tempfile.TemporaryDirectory() as tmp:
+                with self.assertLogs("ansible_shed.shed", level="WARNING") as logs:
+                    shed = _shed_with(f"ansible_forks={bad}\n", tmp)
+                self.assertIsNone(shed.ansible_forks)
+                self.assertNotIn("--forks", shed._build_ansible_cmd("site.yaml", None))
+                self.assertIn("ansible_forks", logs.output[0])

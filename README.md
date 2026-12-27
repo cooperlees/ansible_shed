@@ -113,8 +113,9 @@ ansible_stages=
 - Plays with `run_once` / `delegate_to: localhost` (git pushes, writing state
   files in the repo) belong in a single-job stage.
 - A job's `@limit` replaces `ansible_limit`; jobs without one use
-  `ansible_limit`. `ansible_tags`, `ansible_skip_tags`, `ansible_show_diff`
-  and the vault file apply to every job.
+  `ansible_limit`. `ansible_tags`, `ansible_skip_tags`, `ansible_show_diff`,
+  `ansible_forks` and the vault file apply to every job. Each parallel job
+  gets its own `ansible_forks` budget.
 - Later stages still run when a job fails, the same as one big run where a
   failed host does not stop the others. `ansible_last_run_returncode` is the
   first non-zero job return code and `ansible_last_run_time` is the whole run's
@@ -175,6 +176,7 @@ Config Settings:
 - `vault_pass_file`: (Optional) Path to Ansible vault password file. If set, this file will be copied to `.vault_pass` in the checked out repo and ansible-playbook will be run with `--vault-password-file` flag.
 - `api_token`: API token required in `X-API-Token` for `/pause`, `/force-run`, and `/healthz`
 - `ansible_playbook_binary`: Must point to an `ansible-playbook` binary inside a Python virtualenv (`<venv>/bin/ansible-playbook`); ansible_shed uses the sibling `<venv>/bin/activate` script path to activate that venv environment
+- `ansible_forks`: (Optional) Maximum number of hosts `ansible-playbook` manages at once, passed as `--forks`. When unset, Ansible's own default (5) applies. Applies to every job, including each `ansible_stages` job. Invalid values are logged and ignored.
 
 ## mypyc build/install
 

@@ -175,6 +175,22 @@ class Shed:
         self.profile_tasks_top_n = self.config[SHED_CONFIG_SECTION].getint(
             "profile_tasks_top_n", fallback=20
         )
+        # Optional --forks value: how many hosts ansible-playbook manages at
+        # once. Unset/invalid leaves it to ansible's own default (5).
+        self.ansible_forks: int | None = None
+        forks_raw = self.config[SHED_CONFIG_SECTION].get("ansible_forks", "").strip()
+        if forks_raw:
+            try:
+                forks = int(forks_raw)
+            except ValueError:
+                forks = 0
+            if forks > 0:
+                self.ansible_forks = forks
+            else:
+                LOG.warning(
+                    f"Ignoring invalid ansible_forks value {forks_raw!r}; "
+                    "expected a positive integer"
+                )
         self.ansible_stages: list[list[AnsibleJob]] = []
         stages_raw = self.config[SHED_CONFIG_SECTION].get("ansible_stages", "")
         if stages_raw.strip():
@@ -570,6 +586,8 @@ class Shed:
             cmd.append("--diff")
         if limit:
             cmd.extend(["--limit", limit])
+        if self.ansible_forks:
+            cmd.extend(["--forks", str(self.ansible_forks)])
         if (
             "ansible_tags" in self.config[SHED_CONFIG_SECTION]
             and self.config[SHED_CONFIG_SECTION]["ansible_tags"]

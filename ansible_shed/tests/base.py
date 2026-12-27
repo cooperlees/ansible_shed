@@ -18,6 +18,7 @@ from ansible_shed.tests.rebase_or_clone_repo import (  # noqa: F401
     RebaseOrCloneRepoTests,
 )
 from ansible_shed.tests.stages import (  # noqa: F401
+    AnsibleForksTests,
     ParseAnsibleStagesTests,
     StagedRunTests,
 )
